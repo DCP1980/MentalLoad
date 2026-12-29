@@ -40,7 +40,7 @@ input {
   width: min(100%, 32rem);
   margin: 0 auto;
   min-height: 100svh;
-  padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(11.5rem + env(safe-area-inset-bottom));
+  padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(18.5rem + env(safe-area-inset-bottom));
 }
 
 .top {
@@ -243,7 +243,7 @@ input {
   opacity: 0.62;
 }
 
-.column li.done .item-title {
+.column li.done .item-title span:first-child {
   text-decoration: line-through;
 }
 
@@ -265,6 +265,34 @@ input {
   line-height: 1.3;
   cursor: pointer;
   padding: 0.35rem 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.item-date {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.date-field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.date-row {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.composer .date-row {
+  margin-top: 0.55rem;
+}
+
+.date-row .chip {
+  justify-self: start;
+  min-height: 2.4rem;
 }
 
 .item-actions,
@@ -282,7 +310,8 @@ input {
   color: var(--muted);
 }
 
-.edit-title input {
+.edit-title input,
+.edit-title .date-row {
   flex: 1 1 100%;
 }
 
@@ -297,7 +326,7 @@ input {
   bottom: 0;
   transform: translateX(-50%);
   width: min(100%, 32rem);
-  padding: 0.85rem 1rem calc(0.95rem + env(safe-area-inset-bottom));
+  padding: 0.7rem 1rem calc(0.8rem + env(safe-area-inset-bottom));
   border-radius: 1.2rem 1.2rem 0 0;
 }
 

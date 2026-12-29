@@ -10,6 +10,7 @@ export type WeekItem = {
   title: string;
   owner: OwnerId;
   done: boolean;
+  date: string | null;
 };
 
 export type WeekBoard = {

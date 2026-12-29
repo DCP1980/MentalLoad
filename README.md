@@ -2,7 +2,7 @@
 
 Private household week board for two people. It answers one question: who is holding what this week?
 
-Each item has one named owner. The screen is built for a phone and for fast updates: add a title, tap who is holding it, pass it to the other person, or mark it done.
+Each item has one named owner. A date is optional. The screen is built for a phone and for fast updates: add a title, tap who is holding it, pass it to the other person, or mark it done.
 
 This is the first version only. It does not include an inbox, look-ahead, check-in, or other later layers.
 

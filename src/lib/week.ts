@@ -37,6 +37,24 @@ function formatDay(ymd: string): string {
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
+export function formatItemDate(ymd: string): string {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+export function weekEnd(weekStart: string): string {
+  return addDays(weekStart, 6);
+}
+
+export function isDateInWeek(ymd: string, weekStart: string): boolean {
+  return ymd >= weekStart && ymd <= weekEnd(weekStart);
+}
+
 export function currentWeekStart(now = new Date()): string {
   return mondayOf(perthToday(now));
 }

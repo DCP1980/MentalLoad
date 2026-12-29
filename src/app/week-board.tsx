@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { Household, OwnerId, WeekBoard, WeekItem } from "@/lib/types";
+import { addDays, formatItemDate } from "@/lib/week";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -23,8 +24,10 @@ export function WeekBoardScreen() {
   const [editingNames, setEditingNames] = useState(false);
   const [nameA, setNameA] = useState("Dave");
   const [nameB, setNameB] = useState("");
+  const [date, setDate] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [editDate, setEditDate] = useState("");
 
   async function loadBoard() {
     const response = await fetch("/api/week", { cache: "no-store" });
@@ -76,15 +79,24 @@ export function WeekBoardScreen() {
     }
   }
 
+  function dateIsOnThisWeek(value: string) {
+    if (!value || !board) return true;
+    return value >= board.weekStart && value <= addDays(board.weekStart, 6);
+  }
+
   async function addItem(owner: OwnerId) {
     if (!title.trim() || saving) return;
+    if (!dateIsOnThisWeek(date)) {
+      setError("Use a date from this week, or leave the date blank.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
       const response = await fetch("/api/items", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, owner }),
+        body: JSON.stringify({ title, owner, date: date || null }),
       });
       if (!response.ok) {
         setError(await readError(response));
@@ -95,12 +107,16 @@ export function WeekBoardScreen() {
         current ? { ...current, items: [...current.items, body.item] } : current,
       );
       setTitle("");
+      setDate("");
     } finally {
       setSaving(false);
     }
   }
 
-  async function patchItem(id: string, patch: Partial<Pick<WeekItem, "title" | "owner" | "done">>) {
+  async function patchItem(
+    id: string,
+    patch: Partial<Pick<WeekItem, "title" | "owner" | "done" | "date">>,
+  ) {
     setError("");
     const response = await fetch(`/api/items/${id}`, {
       method: "PATCH",
@@ -221,13 +237,21 @@ export function WeekBoardScreen() {
               editingId={editingId}
               editTitle={editTitle}
               onEditTitle={setEditTitle}
+              weekStart={board.weekStart}
+              editDate={editDate}
+              onEditDate={setEditDate}
               onStartEdit={(item) => {
                 setEditingId(item.id);
                 setEditTitle(item.title);
+                setEditDate(item.date ?? "");
               }}
               onCancelEdit={() => setEditingId(null)}
               onSaveTitle={async (item) => {
-                await patchItem(item.id, { title: editTitle });
+                if (!dateIsOnThisWeek(editDate)) {
+                  setError("Use a date from this week, or leave the date blank.");
+                  return;
+                }
+                await patchItem(item.id, { title: editTitle, date: editDate || null });
                 setEditingId(null);
               }}
               onToggle={(item) => patchItem(item.id, { done: !item.done })}
@@ -242,13 +266,21 @@ export function WeekBoardScreen() {
               editingId={editingId}
               editTitle={editTitle}
               onEditTitle={setEditTitle}
+              weekStart={board.weekStart}
+              editDate={editDate}
+              onEditDate={setEditDate}
               onStartEdit={(item) => {
                 setEditingId(item.id);
                 setEditTitle(item.title);
+                setEditDate(item.date ?? "");
               }}
               onCancelEdit={() => setEditingId(null)}
               onSaveTitle={async (item) => {
-                await patchItem(item.id, { title: editTitle });
+                if (!dateIsOnThisWeek(editDate)) {
+                  setError("Use a date from this week, or leave the date blank.");
+                  return;
+                }
+                await patchItem(item.id, { title: editTitle, date: editDate || null });
                 setEditingId(null);
               }}
               onToggle={(item) => patchItem(item.id, { done: !item.done })}
@@ -278,6 +310,24 @@ export function WeekBoardScreen() {
               maxLength={120}
               autoComplete="off"
             />
+            <div className="date-row">
+              <label className="date-field" htmlFor="new-item-date">
+                Date (optional)
+                <input
+                  id="new-item-date"
+                  type="date"
+                  value={date}
+                  min={board.weekStart}
+                  max={addDays(board.weekStart, 6)}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+              </label>
+              {date ? (
+                <button className="chip quiet" type="button" onClick={() => setDate("")}>
+                  Clear date
+                </button>
+              ) : null}
+            </div>
             <p className="composer-hint">Who is holding this?</p>
             <div className="owner-picks">
               <button
@@ -311,7 +361,10 @@ function OwnerColumn({
   otherName,
   editingId,
   editTitle,
+  weekStart,
+  editDate,
   onEditTitle,
+  onEditDate,
   onStartEdit,
   onCancelEdit,
   onSaveTitle,
@@ -325,7 +378,10 @@ function OwnerColumn({
   otherName: string;
   editingId: string | null;
   editTitle: string;
+  weekStart: string;
+  editDate: string;
   onEditTitle: (value: string) => void;
+  onEditDate: (value: string) => void;
   onStartEdit: (item: WeekItem) => void;
   onCancelEdit: () => void;
   onSaveTitle: (item: WeekItem) => Promise<void>;
@@ -367,6 +423,23 @@ function OwnerColumn({
                   maxLength={120}
                   autoFocus
                 />
+                <div className="date-row">
+                  <label className="date-field">
+                    Date (optional)
+                    <input
+                      type="date"
+                      value={editDate}
+                      min={weekStart}
+                      max={addDays(weekStart, 6)}
+                      onChange={(event) => onEditDate(event.target.value)}
+                    />
+                  </label>
+                  {editDate ? (
+                    <button className="chip quiet" type="button" onClick={() => onEditDate("")}>
+                      Clear date
+                    </button>
+                  ) : null}
+                </div>
                 <button type="submit">Save</button>
                 <button type="button" onClick={onCancelEdit}>
                   Cancel
@@ -374,7 +447,8 @@ function OwnerColumn({
               </form>
             ) : (
               <button className="item-title" type="button" onClick={() => onStartEdit(item)}>
-                {item.title}
+                <span>{item.title}</span>
+                {item.date ? <span className="item-date">{formatItemDate(item.date)}</span> : null}
               </button>
             )}
             <div className="item-actions">

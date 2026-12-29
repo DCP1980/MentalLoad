@@ -1,4 +1,4 @@
-import { cleanTitle, deleteItem, parseId, parseOwner, updateItem } from "@/lib/board";
+import { cleanTitle, deleteItem, parseId, parseOptionalDate, parseOwner, updateItem } from "@/lib/board";
 import { badRequest, json, readJson } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return badRequest("Send the change to save.");
   }
   const record = body as Record<string, unknown>;
-  const patch: { title?: string; owner?: "a" | "b"; done?: boolean } = {};
+  const patch: { title?: string; owner?: "a" | "b"; done?: boolean; date?: string | null } = {};
 
   if ("title" in record) {
     const title = cleanTitle(record.title);
@@ -35,7 +35,19 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
     patch.done = record.done;
   }
-  if (patch.title === undefined && patch.owner === undefined && patch.done === undefined) {
+  if ("date" in record) {
+    const date = parseOptionalDate(record.date);
+    if (date === undefined) {
+      return badRequest("Use a date from this week, or leave the date blank.");
+    }
+    patch.date = date;
+  }
+  if (
+    patch.title === undefined &&
+    patch.owner === undefined &&
+    patch.done === undefined &&
+    patch.date === undefined
+  ) {
     return badRequest("Nothing to update.");
   }
 

@@ -1,4 +1,4 @@
-import { cleanTitle, createItem, getHousehold, parseOwner } from "@/lib/board";
+import { cleanTitle, createItem, getHousehold, parseOptionalDate, parseOwner } from "@/lib/board";
 import { badRequest, json, readJson } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -16,13 +16,17 @@ export async function POST(request: Request) {
   const record = body as Record<string, unknown>;
   const title = cleanTitle(record.title);
   const owner = parseOwner(record.owner);
+  const date = "date" in record ? parseOptionalDate(record.date) : null;
   if (!title) {
     return badRequest("Give this item a short title.");
   }
   if (!owner) {
     return badRequest("Each item needs one named owner.");
   }
+  if (date === undefined) {
+    return badRequest("Use a date from this week, or leave the date blank.");
+  }
 
-  const item = await createItem(title, owner);
+  const item = await createItem(title, owner, date);
   return json({ item }, 201);
 }
