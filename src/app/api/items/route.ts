@@ -1,9 +1,13 @@
+import { requireApiAccess } from "@/lib/access";
 import { cleanTitle, createItem, getHousehold, parseOptionalDate, parseOwner } from "@/lib/board";
 import { badRequest, json, readJson } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const denied = await requireApiAccess();
+  if (denied) return denied;
+
   const household = await getHousehold();
   if (!household.personBName) {
     return badRequest("Name both people before adding this week's items.");

@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import type { Household, OwnerId, WeekBoard, WeekItem } from "./types";
-import { currentWeekStart, formatWeekRange, isDateInWeek } from "./week";
+import { currentWeekStart, formatWeekRange, isDateInWeek, perthToday } from "./week";
 
 type HouseholdRow = {
   person_a_name: string;
@@ -13,6 +13,7 @@ type ItemRow = {
   owner: OwnerId;
   done: boolean;
   item_date: string | Date | null;
+  week_start: string | Date;
 };
 
 const TITLE_MAX = 120;
@@ -36,7 +37,10 @@ export function parseOwner(value: unknown): OwnerId | null {
   return value === "a" || value === "b" ? value : null;
 }
 
-export function parseOptionalDate(value: unknown): string | null | undefined {
+export function parseOptionalDate(
+  value: unknown,
+  options?: { allowDate?: string | null },
+): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -50,6 +54,9 @@ export function parseOptionalDate(value: unknown): string | null | undefined {
     utc.getUTCDate() !== day
   ) {
     return undefined;
+  }
+  if (options?.allowDate && value === options.allowDate) {
+    return value;
   }
   if (!isDateInWeek(value, currentWeekStart())) {
     return undefined;
@@ -73,13 +80,17 @@ export function parseId(value: unknown): string | null {
   return null;
 }
 
-function mapItem(row: ItemRow): WeekItem {
+function mapItem(row: ItemRow, weekStart: string, today: string): WeekItem {
+  const date = mapDate(row.item_date);
+  const itemWeekStart = mapDate(row.week_start) ?? weekStart;
   return {
     id: String(row.id),
     title: row.title,
     owner: row.owner,
     done: row.done,
-    date: mapDate(row.item_date),
+    date,
+    carriedOver: itemWeekStart < weekStart,
+    overdue: Boolean(date && date < today && !row.done),
   };
 }
 
@@ -112,13 +123,25 @@ export async function updateHousehold(personAName: string, personBName: string):
   return { personAName: row.person_a_name, personBName: row.person_b_name };
 }
 
+export async function getItem(id: string): Promise<WeekItem | null> {
+  const weekStart = currentWeekStart();
+  const today = perthToday();
+  const rows = await sql<ItemRow>(
+    "select id, title, owner, done, item_date, week_start from week_items where id = $1",
+    [id],
+  );
+  return rows[0] ? mapItem(rows[0], weekStart, today) : null;
+}
+
 export async function getWeekBoard(): Promise<WeekBoard> {
   const weekStart = currentWeekStart();
+  const today = perthToday();
   const household = await getHousehold();
   const rows = await sql<ItemRow>(
-    `select id, title, owner, done, item_date
+    `select id, title, owner, done, item_date, week_start
      from week_items
      where week_start = $1
+        or (week_start < $1 and done = false)
      order by done asc, item_date asc nulls last, created_at asc, id asc`,
     [weekStart],
   );
@@ -126,7 +149,7 @@ export async function getWeekBoard(): Promise<WeekBoard> {
     weekStart,
     weekLabel: formatWeekRange(weekStart),
     household,
-    items: rows.map(mapItem),
+    items: rows.map((row) => mapItem(row, weekStart, today)),
   };
 }
 
@@ -136,13 +159,14 @@ export async function createItem(
   date: string | null,
 ): Promise<WeekItem> {
   const weekStart = currentWeekStart();
+  const today = perthToday();
   const rows = await sql<ItemRow>(
     `insert into week_items (week_start, title, owner, item_date)
      values ($1, $2, $3, $4)
-     returning id, title, owner, done, item_date`,
+     returning id, title, owner, done, item_date, week_start`,
     [weekStart, title, owner, date],
   );
-  return mapItem(rows[0]);
+  return mapItem(rows[0], weekStart, today);
 }
 
 export async function updateItem(
@@ -150,7 +174,7 @@ export async function updateItem(
   patch: { title?: string; owner?: OwnerId; done?: boolean; date?: string | null },
 ): Promise<WeekItem | null> {
   const current = await sql<ItemRow>(
-    "select id, title, owner, done, item_date from week_items where id = $1",
+    "select id, title, owner, done, item_date, week_start from week_items where id = $1",
     [id],
   );
   const row = current[0];
@@ -165,10 +189,10 @@ export async function updateItem(
     `update week_items
      set title = $2, owner = $3, done = $4, item_date = $5, updated_at = now()
      where id = $1
-     returning id, title, owner, done, item_date`,
+     returning id, title, owner, done, item_date, week_start`,
     [id, title, owner, done, date],
   );
-  return updated[0] ? mapItem(updated[0]) : null;
+  return updated[0] ? mapItem(updated[0], currentWeekStart(), perthToday()) : null;
 }
 
 export async function deleteItem(id: string): Promise<boolean> {

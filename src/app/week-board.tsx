@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Household, OwnerId, WeekBoard, WeekItem } from "@/lib/types";
 import { addDays, formatItemDate } from "@/lib/week";
 
@@ -28,17 +28,31 @@ export function WeekBoardScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDate, setEditDate] = useState("");
+  const editingNamesRef = useRef(editingNames);
+  const savingRef = useRef(saving);
 
-  async function loadBoard() {
+  editingNamesRef.current = editingNames;
+  savingRef.current = saving;
+
+  async function loadBoard(options?: { quiet?: boolean }) {
     const response = await fetch("/api/week", { cache: "no-store" });
+    if (response.status === 401 || response.status === 503) {
+      window.location.reload();
+      return;
+    }
     if (!response.ok) {
       throw new Error(await readError(response));
     }
     const next = (await response.json()) as WeekBoard;
     setBoard(next);
-    setNameA(next.household.personAName);
-    setNameB(next.household.personBName);
+    if (!editingNamesRef.current) {
+      setNameA(next.household.personAName);
+      setNameB(next.household.personBName);
+    }
     setState("ready");
+    if (!options?.quiet) {
+      setError("");
+    }
   }
 
   useEffect(() => {
@@ -46,6 +60,35 @@ export function WeekBoardScreen() {
       setError(err instanceof Error ? err.message : "Could not load this week.");
       setState("error");
     });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function refreshBoard() {
+      if (document.visibilityState !== "visible" || savingRef.current) return;
+      try {
+        await loadBoard({ quiet: true });
+      } catch {
+        if (!cancelled) {
+          setError("Could not refresh this week. The board still shows the last load.");
+        }
+      }
+    }
+
+    function onReturn() {
+      void refreshBoard();
+    }
+
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("pageshow", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("pageshow", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
   }, []);
 
   const namesReady = Boolean(board?.household.personBName);
@@ -79,14 +122,15 @@ export function WeekBoardScreen() {
     }
   }
 
-  function dateIsOnThisWeek(value: string) {
+  function dateIsAllowed(value: string, existingDate?: string | null) {
     if (!value || !board) return true;
+    if (existingDate && value === existingDate) return true;
     return value >= board.weekStart && value <= addDays(board.weekStart, 6);
   }
 
   async function addItem(owner: OwnerId) {
     if (!title.trim() || saving) return;
-    if (!dateIsOnThisWeek(date)) {
+    if (!dateIsAllowed(date)) {
       setError("Use a date from this week, or leave the date blank.");
       return;
     }
@@ -128,14 +172,19 @@ export function WeekBoardScreen() {
       return;
     }
     const body = (await response.json()) as { item: WeekItem };
-    setBoard((current) =>
-      current
-        ? {
-            ...current,
-            items: current.items.map((item) => (item.id === id ? body.item : item)),
-          }
-        : current,
-    );
+    setBoard((current) => {
+      if (!current) return current;
+      if (body.item.carriedOver && body.item.done) {
+        return { ...current, items: current.items.filter((item) => item.id !== id) };
+      }
+      return {
+        ...current,
+        items: current.items.map((item) => (item.id === id ? body.item : item)),
+      };
+    });
+    if (editingId === id && body.item.carriedOver && body.item.done) {
+      setEditingId(null);
+    }
   }
 
   async function removeItem(id: string) {
@@ -247,7 +296,7 @@ export function WeekBoardScreen() {
               }}
               onCancelEdit={() => setEditingId(null)}
               onSaveTitle={async (item) => {
-                if (!dateIsOnThisWeek(editDate)) {
+                if (!dateIsAllowed(editDate, item.date)) {
                   setError("Use a date from this week, or leave the date blank.");
                   return;
                 }
@@ -276,7 +325,7 @@ export function WeekBoardScreen() {
               }}
               onCancelEdit={() => setEditingId(null)}
               onSaveTitle={async (item) => {
-                if (!dateIsOnThisWeek(editDate)) {
+                if (!dateIsAllowed(editDate, item.date)) {
                   setError("Use a date from this week, or leave the date blank.");
                   return;
                 }
@@ -390,6 +439,7 @@ function OwnerColumn({
   onDelete: (item: WeekItem) => void;
 }) {
   const openCount = items.filter((item) => !item.done).length;
+  const weekEnd = addDays(weekStart, 6);
   return (
     <section className={`column column-${owner}`}>
       <header>
@@ -398,69 +448,77 @@ function OwnerColumn({
       </header>
       {items.length === 0 ? <p className="column-empty">Nothing held right now</p> : null}
       <ul>
-        {items.map((item) => (
-          <li key={item.id} className={item.done ? "done" : undefined}>
-            <button
-              className="check"
-              type="button"
-              aria-pressed={item.done}
-              aria-label={item.done ? `Mark ${item.title} not done` : `Mark ${item.title} done`}
-              onClick={() => onToggle(item)}
-            >
-              {item.done ? "✓" : ""}
-            </button>
-            {editingId === item.id ? (
-              <form
-                className="edit-title"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void onSaveTitle(item);
-                }}
+        {items.map((item) => {
+          const dateMin = item.date && item.date < weekStart ? item.date : weekStart;
+          return (
+            <li key={item.id} className={item.done ? "done" : undefined}>
+              <button
+                className="check"
+                type="button"
+                aria-pressed={item.done}
+                aria-label={item.done ? `Mark ${item.title} not done` : `Mark ${item.title} done`}
+                onClick={() => onToggle(item)}
               >
-                <input
-                  value={editTitle}
-                  onChange={(event) => onEditTitle(event.target.value)}
-                  maxLength={120}
-                  autoFocus
-                />
-                <div className="date-row">
-                  <label className="date-field">
-                    Date (optional)
-                    <input
-                      type="date"
-                      value={editDate}
-                      min={weekStart}
-                      max={addDays(weekStart, 6)}
-                      onChange={(event) => onEditDate(event.target.value)}
-                    />
-                  </label>
-                  {editDate ? (
-                    <button className="chip quiet" type="button" onClick={() => onEditDate("")}>
-                      Clear date
-                    </button>
+                {item.done ? "✓" : ""}
+              </button>
+              {editingId === item.id ? (
+                <form
+                  className="edit-title"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void onSaveTitle(item);
+                  }}
+                >
+                  <input
+                    value={editTitle}
+                    onChange={(event) => onEditTitle(event.target.value)}
+                    maxLength={120}
+                    autoFocus
+                  />
+                  <div className="date-row">
+                    <label className="date-field">
+                      Date (optional)
+                      <input
+                        type="date"
+                        value={editDate}
+                        min={dateMin}
+                        max={weekEnd}
+                        onChange={(event) => onEditDate(event.target.value)}
+                      />
+                    </label>
+                    {editDate ? (
+                      <button className="chip quiet" type="button" onClick={() => onEditDate("")}>
+                        Clear date
+                      </button>
+                    ) : null}
+                  </div>
+                  <button type="submit">Save</button>
+                  <button type="button" onClick={onCancelEdit}>
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <button className="item-title" type="button" onClick={() => onStartEdit(item)}>
+                  <span>{item.title}</span>
+                  {item.carriedOver ? <span className="item-flag">Carried over</span> : null}
+                  {item.date ? (
+                    <span className={item.overdue ? "item-date overdue" : "item-date"}>
+                      {item.overdue ? `Overdue · ${formatItemDate(item.date)}` : formatItemDate(item.date)}
+                    </span>
                   ) : null}
-                </div>
-                <button type="submit">Save</button>
-                <button type="button" onClick={onCancelEdit}>
-                  Cancel
                 </button>
-              </form>
-            ) : (
-              <button className="item-title" type="button" onClick={() => onStartEdit(item)}>
-                <span>{item.title}</span>
-                {item.date ? <span className="item-date">{formatItemDate(item.date)}</span> : null}
-              </button>
-            )}
-            <div className="item-actions">
-              <button className="chip" type="button" onClick={() => onReassign(item)}>
-                Pass to {otherName}
-              </button>
-              <button className="chip quiet" type="button" onClick={() => onDelete(item)}>
-                Remove
-              </button>
-            </div>
-          </li>
-        ))}
+              )}
+              <div className="item-actions">
+                <button className="chip" type="button" onClick={() => onReassign(item)}>
+                  Pass to {otherName}
+                </button>
+                <button className="chip quiet" type="button" onClick={() => onDelete(item)}>
+                  Remove
+                </button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
