@@ -10,7 +10,7 @@ type HouseholdRow = {
 type ItemRow = {
   id: string | number | bigint;
   title: string;
-  owner: OwnerId;
+  owner: OwnerId | null;
   done: boolean;
   item_date: string | Date | null;
   week_start: string | Date;
@@ -37,9 +37,15 @@ export function parseOwner(value: unknown): OwnerId | null {
   return value === "a" || value === "b" ? value : null;
 }
 
+export function parseOptionalOwner(value: unknown): OwnerId | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  return parseOwner(value) ?? undefined;
+}
+
 export function parseOptionalDate(
   value: unknown,
-  options?: { allowDate?: string | null },
+  options?: { allowDate?: string | null; allowAnyValidDate?: boolean },
 ): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
@@ -56,6 +62,9 @@ export function parseOptionalDate(
     return undefined;
   }
   if (options?.allowDate && value === options.allowDate) {
+    return value;
+  }
+  if (options?.allowAnyValidDate) {
     return value;
   }
   if (!isDateInWeek(value, currentWeekStart())) {
@@ -145,17 +154,21 @@ export async function getWeekBoard(): Promise<WeekBoard> {
      order by done asc, item_date asc nulls last, created_at asc, id asc`,
     [weekStart],
   );
+  const pending = await sql<{ count: string | number }>(
+    "select count(*)::int as count from intake_proposals where status = 'pending'",
+  );
   return {
     weekStart,
     weekLabel: formatWeekRange(weekStart),
     household,
     items: rows.map((row) => mapItem(row, weekStart, today)),
+    pendingMailCount: Number(pending[0]?.count ?? 0),
   };
 }
 
 export async function createItem(
   title: string,
-  owner: OwnerId,
+  owner: OwnerId | null,
   date: string | null,
 ): Promise<WeekItem> {
   const weekStart = currentWeekStart();
@@ -171,7 +184,7 @@ export async function createItem(
 
 export async function updateItem(
   id: string,
-  patch: { title?: string; owner?: OwnerId; done?: boolean; date?: string | null },
+  patch: { title?: string; owner?: OwnerId | null; done?: boolean; date?: string | null },
 ): Promise<WeekItem | null> {
   const current = await sql<ItemRow>(
     "select id, title, owner, done, item_date, week_start from week_items where id = $1",
@@ -181,7 +194,7 @@ export async function updateItem(
   if (!row) return null;
 
   const title = patch.title ?? row.title;
-  const owner = patch.owner ?? row.owner;
+  const owner = patch.owner === undefined ? row.owner : patch.owner;
   const done = patch.done ?? row.done;
   const date = patch.date === undefined ? mapDate(row.item_date) : patch.date;
 

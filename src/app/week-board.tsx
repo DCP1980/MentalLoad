@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Household, OwnerId, WeekBoard, WeekItem } from "@/lib/types";
 import { addDays, formatItemDate } from "@/lib/week";
@@ -97,6 +98,7 @@ export function WeekBoardScreen() {
     return {
       a: items.filter((item) => item.owner === "a"),
       b: items.filter((item) => item.owner === "b"),
+      unassigned: items.filter((item) => item.owner == null),
     };
   }, [board]);
 
@@ -124,7 +126,7 @@ export function WeekBoardScreen() {
 
   function dateIsAllowed(value: string, existingDate?: string | null) {
     if (!value || !board) return true;
-    if (existingDate && value === existingDate) return true;
+    if (existingDate) return true;
     return value >= board.weekStart && value <= addDays(board.weekStart, 6);
   }
 
@@ -232,6 +234,17 @@ export function WeekBoardScreen() {
             {board.household.personAName} and {board.household.personBName}
           </button>
         ) : null}
+        {namesReady && !editingNames ? (
+          <p className="nav-row">
+            <Link href="/intake">
+              {board.pendingMailCount === 0
+                ? "Household mail"
+                : board.pendingMailCount === 1
+                  ? "1 mail proposal waiting"
+                  : `${board.pendingMailCount} mail proposals waiting`}
+            </Link>
+          </p>
+        ) : null}
       </header>
 
       {error ? <p className="banner">{error}</p> : null}
@@ -278,11 +291,41 @@ export function WeekBoardScreen() {
       ) : (
         <>
           <section className="columns">
+            {grouped.unassigned.length > 0 ? (
+              <OwnerColumn
+                owner={null}
+                name="Unassigned"
+                items={grouped.unassigned}
+                otherName={board.household.personAName}
+                secondName={board.household.personBName}
+                editingId={editingId}
+                editTitle={editTitle}
+                onEditTitle={setEditTitle}
+                weekStart={board.weekStart}
+                editDate={editDate}
+                onEditDate={setEditDate}
+                onStartEdit={(item) => {
+                  setEditingId(item.id);
+                  setEditTitle(item.title);
+                  setEditDate(item.date ?? "");
+                }}
+                onCancelEdit={() => setEditingId(null)}
+                onSaveTitle={async (item) => {
+                  await patchItem(item.id, { title: editTitle, date: editDate || null });
+                  setEditingId(null);
+                }}
+                onToggle={(item) => patchItem(item.id, { done: !item.done })}
+                onReassign={(item) => patchItem(item.id, { owner: "a" })}
+                onAssignSecond={(item) => patchItem(item.id, { owner: "b" })}
+                onDelete={(item) => removeItem(item.id)}
+              />
+            ) : null}
             <OwnerColumn
               owner="a"
               name={board.household.personAName}
               items={grouped.a}
               otherName={board.household.personBName}
+              secondName={null}
               editingId={editingId}
               editTitle={editTitle}
               onEditTitle={setEditTitle}
@@ -312,6 +355,7 @@ export function WeekBoardScreen() {
               name={board.household.personBName}
               items={grouped.b}
               otherName={board.household.personAName}
+              secondName={null}
               editingId={editingId}
               editTitle={editTitle}
               onEditTitle={setEditTitle}
@@ -408,6 +452,7 @@ function OwnerColumn({
   name,
   items,
   otherName,
+  secondName,
   editingId,
   editTitle,
   weekStart,
@@ -419,12 +464,14 @@ function OwnerColumn({
   onSaveTitle,
   onToggle,
   onReassign,
+  onAssignSecond,
   onDelete,
 }: {
-  owner: OwnerId;
+  owner: OwnerId | null;
   name: string;
   items: WeekItem[];
   otherName: string;
+  secondName: string | null;
   editingId: string | null;
   editTitle: string;
   weekStart: string;
@@ -436,12 +483,13 @@ function OwnerColumn({
   onSaveTitle: (item: WeekItem) => Promise<void>;
   onToggle: (item: WeekItem) => void;
   onReassign: (item: WeekItem) => void;
+  onAssignSecond?: (item: WeekItem) => void;
   onDelete: (item: WeekItem) => void;
 }) {
   const openCount = items.filter((item) => !item.done).length;
   const weekEnd = addDays(weekStart, 6);
   return (
-    <section className={`column column-${owner}`}>
+    <section className={`column column-${owner ?? "none"}`}>
       <header>
         <h2>{name}</h2>
         <p>{openCount === 1 ? "1 open" : `${openCount} open`}</p>
@@ -450,6 +498,7 @@ function OwnerColumn({
       <ul>
         {items.map((item) => {
           const dateMin = item.date && item.date < weekStart ? item.date : weekStart;
+          const dateMax = item.date && item.date > weekEnd ? item.date : weekEnd;
           return (
             <li key={item.id} className={item.done ? "done" : undefined}>
               <button
@@ -482,7 +531,7 @@ function OwnerColumn({
                         type="date"
                         value={editDate}
                         min={dateMin}
-                        max={weekEnd}
+                        max={dateMax}
                         onChange={(event) => onEditDate(event.target.value)}
                       />
                     </label>
@@ -510,8 +559,13 @@ function OwnerColumn({
               )}
               <div className="item-actions">
                 <button className="chip" type="button" onClick={() => onReassign(item)}>
-                  Pass to {otherName}
+                  {owner ? `Pass to ${otherName}` : `Give to ${otherName}`}
                 </button>
+                {secondName && onAssignSecond ? (
+                  <button className="chip" type="button" onClick={() => onAssignSecond(item)}>
+                    Give to {secondName}
+                  </button>
+                ) : null}
                 <button className="chip quiet" type="button" onClick={() => onDelete(item)}>
                   Remove
                 </button>

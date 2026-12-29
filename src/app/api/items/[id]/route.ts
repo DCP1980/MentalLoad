@@ -5,7 +5,7 @@ import {
   getItem,
   parseId,
   parseOptionalDate,
-  parseOwner,
+  parseOptionalOwner,
   updateItem,
 } from "@/lib/board";
 import { badRequest, json, readJson } from "@/lib/http";
@@ -34,7 +34,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return badRequest("Send the change to save.");
   }
   const record = body as Record<string, unknown>;
-  const patch: { title?: string; owner?: "a" | "b"; done?: boolean; date?: string | null } = {};
+  const patch: { title?: string; owner?: "a" | "b" | null; done?: boolean; date?: string | null } = {};
 
   if ("title" in record) {
     const title = cleanTitle(record.title);
@@ -42,8 +42,8 @@ export async function PATCH(request: Request, context: RouteContext) {
     patch.title = title;
   }
   if ("owner" in record) {
-    const owner = parseOwner(record.owner);
-    if (!owner) return badRequest("Each item needs one named owner.");
+    const owner = parseOptionalOwner(record.owner);
+    if (owner === undefined) return badRequest("Choose one person, or leave this unassigned.");
     patch.owner = owner;
   }
   if ("done" in record) {
@@ -53,7 +53,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     patch.done = record.done;
   }
   if ("date" in record) {
-    const date = parseOptionalDate(record.date, { allowDate: existing.date });
+    const date = parseOptionalDate(record.date, {
+      allowDate: existing.date,
+      allowAnyValidDate: true,
+    });
     if (date === undefined) {
       return badRequest("Use a date from this week, or leave the date blank.");
     }
