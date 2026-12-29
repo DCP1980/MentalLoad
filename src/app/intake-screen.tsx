@@ -96,7 +96,7 @@ export function IntakeScreen() {
 
   if (state === "loading") {
     return (
-      <main className="shell">
+      <main className="shell intake-shell">
         <p className="status">Loading household mail…</p>
       </main>
     );
@@ -104,7 +104,7 @@ export function IntakeScreen() {
 
   if (state === "error" || !intake) {
     return (
-      <main className="shell">
+      <main className="shell intake-shell">
         <p className="status">{error || "Could not load household mail."}</p>
         <button className="text-button" type="button" onClick={() => window.location.reload()}>
           Try again
@@ -121,14 +121,17 @@ export function IntakeScreen() {
         <p className="week-label">
           Mail is read into proposals. Nothing becomes held work until one of you confirms it.
         </p>
-        <p className="nav-row">
-          <Link href="/">This week</Link>
-        </p>
+        <div className="header-meta">
+          <Link className="names-link" href="/">
+            This week
+          </Link>
+        </div>
       </header>
 
       {error ? <p className="banner">{error}</p> : null}
 
       <section className={`connection ${intake.connected ? "connected" : "disconnected"}`}>
+        <p className="status-pill">{intake.connected ? "Connected" : "Not connected"}</p>
         <h2>{intake.connected ? "Gmail connected" : "Gmail not connected"}</h2>
         <p>{intake.connectionLabel}</p>
         {intake.lastSyncedAt ? (
@@ -142,7 +145,9 @@ export function IntakeScreen() {
       <section className="stack">
         <h2>Waiting for one of you</h2>
         {intake.proposals.length === 0 ? (
-          <p className="empty">No proposals waiting. Check mail when you want the board to look.</p>
+          <p className="empty empty-panel">
+            No proposals waiting. Check mail when you want the board to look.
+          </p>
         ) : (
           intake.proposals.map((proposal) => (
             <ProposalCard
@@ -170,7 +175,7 @@ export function IntakeScreen() {
           vendor.
         </p>
         {intake.quoteJobs.length === 0 ? (
-          <p className="empty">No quotes logged yet.</p>
+          <p className="empty empty-panel">No quotes logged yet.</p>
         ) : (
           intake.quoteJobs.map((job) => (
             <article key={job.id} className="note-card">
@@ -227,7 +232,7 @@ function ProposalCard({
 
   return (
     <article className="proposal-card">
-      <p className="item-flag">{proposal.category}</p>
+      <p className="category-pill">{proposal.category}</p>
       {editing ? (
         <form className="edit-proposal" onSubmit={(event) => void save(event)}>
           <label>
@@ -275,7 +280,7 @@ function ProposalCard({
             {proposal.relevantDate ? ` · ${formatItemDate(proposal.relevantDate)}` : ""}
           </p>
           <p>
-            <a href={proposal.gmailLink} target="_blank" rel="noreferrer">
+            <a className="message-link" href={proposal.gmailLink} target="_blank" rel="noreferrer">
               Open the message
             </a>
           </p>

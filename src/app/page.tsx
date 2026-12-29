@@ -8,7 +8,7 @@ export default async function Home() {
   const access = await getAccessState();
   if (access === "unconfigured") {
     return (
-      <main className="shell">
+      <main className="shell unlock-shell">
         <header className="top">
           <p className="eyebrow">This week</p>
           <h1>Board locked</h1>

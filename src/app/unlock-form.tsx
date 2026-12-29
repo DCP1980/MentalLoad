@@ -35,7 +35,7 @@ export function UnlockForm() {
   }
 
   return (
-    <main className="shell">
+    <main className="shell unlock-shell">
       <header className="top">
         <p className="eyebrow">This week</p>
         <h1>Household board</h1>

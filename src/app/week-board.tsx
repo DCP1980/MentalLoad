@@ -204,7 +204,7 @@ export function WeekBoardScreen() {
 
   if (state === "loading") {
     return (
-      <main className="shell">
+      <main className="shell shell-compact">
         <p className="status">Loading this week…</p>
       </main>
     );
@@ -212,7 +212,7 @@ export function WeekBoardScreen() {
 
   if (state === "error" || !board) {
     return (
-      <main className="shell">
+      <main className="shell shell-compact">
         <p className="status">{error || "Could not load this week."}</p>
         <button className="text-button" type="button" onClick={() => window.location.reload()}>
           Try again
@@ -224,26 +224,27 @@ export function WeekBoardScreen() {
   const showSetup = !namesReady || editingNames;
 
   return (
-    <main className="shell">
+    <main className={showSetup ? "shell shell-compact" : "shell"}>
       <header className="top">
         <p className="eyebrow">This week</p>
         <h1>Who is holding what?</h1>
         <p className="week-label">{board.weekLabel}</p>
         {namesReady && !editingNames ? (
-          <button className="text-button names-link" type="button" onClick={() => setEditingNames(true)}>
-            {board.household.personAName} and {board.household.personBName}
-          </button>
-        ) : null}
-        {namesReady && !editingNames ? (
-          <p className="nav-row">
-            <Link href="/intake">
+          <div className="header-meta">
+            <button className="names-link" type="button" onClick={() => setEditingNames(true)}>
+              {board.household.personAName} and {board.household.personBName}
+            </button>
+            <Link
+              className={board.pendingMailCount === 0 ? "mail-link quiet" : "mail-link"}
+              href="/intake"
+            >
               {board.pendingMailCount === 0
                 ? "Household mail"
                 : board.pendingMailCount === 1
                   ? "1 mail proposal waiting"
                   : `${board.pendingMailCount} mail proposals waiting`}
             </Link>
-          </p>
+          </div>
         ) : null}
       </header>
 
@@ -383,7 +384,9 @@ export function WeekBoardScreen() {
           </section>
 
           {board.items.length === 0 ? (
-            <p className="empty">Nothing on this week yet. Add the first thing one of you is holding.</p>
+            <p className="empty empty-panel">
+              Nothing on this week yet. Add the first thing one of you is holding.
+            </p>
           ) : null}
 
           <form
@@ -492,9 +495,9 @@ function OwnerColumn({
     <section className={`column column-${owner ?? "none"}`}>
       <header>
         <h2>{name}</h2>
-        <p>{openCount === 1 ? "1 open" : `${openCount} open`}</p>
+        <p className="count-badge">{openCount === 1 ? "1 open" : `${openCount} open`}</p>
       </header>
-      {items.length === 0 ? <p className="column-empty">Nothing held right now</p> : null}
+      {items.length === 0 ? <p className="column-empty empty-panel">Nothing held right now</p> : null}
       <ul>
         {items.map((item) => {
           const dateMin = item.date && item.date < weekStart ? item.date : weekStart;
@@ -549,10 +552,14 @@ function OwnerColumn({
               ) : (
                 <button className="item-title" type="button" onClick={() => onStartEdit(item)}>
                   <span>{item.title}</span>
-                  {item.carriedOver ? <span className="item-flag">Carried over</span> : null}
-                  {item.date ? (
-                    <span className={item.overdue ? "item-date overdue" : "item-date"}>
-                      {item.overdue ? `Overdue · ${formatItemDate(item.date)}` : formatItemDate(item.date)}
+                  {item.carriedOver || item.date ? (
+                    <span className="item-meta">
+                      {item.carriedOver ? <span className="item-flag">Carried over</span> : null}
+                      {item.date ? (
+                        <span className={item.overdue ? "item-date overdue" : "item-date"}>
+                          {item.overdue ? `Overdue · ${formatItemDate(item.date)}` : formatItemDate(item.date)}
+                        </span>
+                      ) : null}
                     </span>
                   ) : null}
                 </button>
