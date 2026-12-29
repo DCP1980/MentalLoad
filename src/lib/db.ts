@@ -34,7 +34,9 @@ export async function sql<T = Record<string, unknown>>(
 async function startLocal(): Promise<PGlite> {
   // Two processes writing one PGlite folder corrupt it, and production builds run
   // several workers, so production builds and servers get a fresh in-memory database.
-  const db = new PGlite(process.env.NODE_ENV === "production" ? undefined : ".pglite");
+  const db = new PGlite(
+    process.env.NODE_ENV === "production" || process.env.VITEST ? undefined : ".pglite",
+  );
   try {
     await db.exec("create table if not exists schema_migrations (name text primary key)");
     const done = new Set(
