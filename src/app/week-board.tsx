@@ -1,0 +1,393 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import type { Household, OwnerId, WeekBoard, WeekItem } from "@/lib/types";
+
+type LoadState = "loading" | "ready" | "error";
+
+async function readError(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: string };
+    return body.error || "Something went wrong. Try again.";
+  } catch {
+    return "Something went wrong. Try again.";
+  }
+}
+
+export function WeekBoardScreen() {
+  const [state, setState] = useState<LoadState>("loading");
+  const [board, setBoard] = useState<WeekBoard | null>(null);
+  const [error, setError] = useState("");
+  const [title, setTitle] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [editingNames, setEditingNames] = useState(false);
+  const [nameA, setNameA] = useState("Dave");
+  const [nameB, setNameB] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+
+  async function loadBoard() {
+    const response = await fetch("/api/week", { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+    const next = (await response.json()) as WeekBoard;
+    setBoard(next);
+    setNameA(next.household.personAName);
+    setNameB(next.household.personBName);
+    setState("ready");
+  }
+
+  useEffect(() => {
+    loadBoard().catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : "Could not load this week.");
+      setState("error");
+    });
+  }, []);
+
+  const namesReady = Boolean(board?.household.personBName);
+  const grouped = useMemo(() => {
+    const items = board?.items ?? [];
+    return {
+      a: items.filter((item) => item.owner === "a"),
+      b: items.filter((item) => item.owner === "b"),
+    };
+  }, [board]);
+
+  async function saveNames(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/household", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ personAName: nameA, personBName: nameB }),
+      });
+      if (!response.ok) {
+        setError(await readError(response));
+        return;
+      }
+      const body = (await response.json()) as { household: Household };
+      setBoard((current) => (current ? { ...current, household: body.household } : current));
+      setEditingNames(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function addItem(owner: OwnerId) {
+    if (!title.trim() || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/items", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title, owner }),
+      });
+      if (!response.ok) {
+        setError(await readError(response));
+        return;
+      }
+      const body = (await response.json()) as { item: WeekItem };
+      setBoard((current) =>
+        current ? { ...current, items: [...current.items, body.item] } : current,
+      );
+      setTitle("");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function patchItem(id: string, patch: Partial<Pick<WeekItem, "title" | "owner" | "done">>) {
+    setError("");
+    const response = await fetch(`/api/items/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!response.ok) {
+      setError(await readError(response));
+      return;
+    }
+    const body = (await response.json()) as { item: WeekItem };
+    setBoard((current) =>
+      current
+        ? {
+            ...current,
+            items: current.items.map((item) => (item.id === id ? body.item : item)),
+          }
+        : current,
+    );
+  }
+
+  async function removeItem(id: string) {
+    setError("");
+    const response = await fetch(`/api/items/${id}`, { method: "DELETE" });
+    if (!response.ok && response.status !== 204) {
+      setError(await readError(response));
+      return;
+    }
+    setBoard((current) =>
+      current ? { ...current, items: current.items.filter((item) => item.id !== id) } : current,
+    );
+    if (editingId === id) setEditingId(null);
+  }
+
+  if (state === "loading") {
+    return (
+      <main className="shell">
+        <p className="status">Loading this week…</p>
+      </main>
+    );
+  }
+
+  if (state === "error" || !board) {
+    return (
+      <main className="shell">
+        <p className="status">{error || "Could not load this week."}</p>
+        <button className="text-button" type="button" onClick={() => window.location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+
+  const showSetup = !namesReady || editingNames;
+
+  return (
+    <main className="shell">
+      <header className="top">
+        <p className="eyebrow">This week</p>
+        <h1>Who is holding what?</h1>
+        <p className="week-label">{board.weekLabel}</p>
+        {namesReady && !editingNames ? (
+          <button className="text-button names-link" type="button" onClick={() => setEditingNames(true)}>
+            {board.household.personAName} and {board.household.personBName}
+          </button>
+        ) : null}
+      </header>
+
+      {error ? <p className="banner">{error}</p> : null}
+
+      {showSetup ? (
+        <form className="setup" onSubmit={saveNames}>
+          <h2>{namesReady ? "Names" : "Who shares this week?"}</h2>
+          <p>
+            Each item needs one named owner. Put the two of you here so the week stays clear on a
+            phone.
+          </p>
+          <label>
+            First person
+            <input
+              value={nameA}
+              onChange={(event) => setNameA(event.target.value)}
+              autoComplete="given-name"
+              maxLength={40}
+              required
+            />
+          </label>
+          <label>
+            Second person
+            <input
+              value={nameB}
+              onChange={(event) => setNameB(event.target.value)}
+              autoComplete="given-name"
+              maxLength={40}
+              required
+              placeholder="Their name"
+            />
+          </label>
+          <div className="setup-actions">
+            <button className="primary" type="submit" disabled={saving}>
+              Save names
+            </button>
+            {namesReady ? (
+              <button className="text-button" type="button" onClick={() => setEditingNames(false)}>
+                Cancel
+              </button>
+            ) : null}
+          </div>
+        </form>
+      ) : (
+        <>
+          <section className="columns">
+            <OwnerColumn
+              owner="a"
+              name={board.household.personAName}
+              items={grouped.a}
+              otherName={board.household.personBName}
+              editingId={editingId}
+              editTitle={editTitle}
+              onEditTitle={setEditTitle}
+              onStartEdit={(item) => {
+                setEditingId(item.id);
+                setEditTitle(item.title);
+              }}
+              onCancelEdit={() => setEditingId(null)}
+              onSaveTitle={async (item) => {
+                await patchItem(item.id, { title: editTitle });
+                setEditingId(null);
+              }}
+              onToggle={(item) => patchItem(item.id, { done: !item.done })}
+              onReassign={(item) => patchItem(item.id, { owner: item.owner === "a" ? "b" : "a" })}
+              onDelete={(item) => removeItem(item.id)}
+            />
+            <OwnerColumn
+              owner="b"
+              name={board.household.personBName}
+              items={grouped.b}
+              otherName={board.household.personAName}
+              editingId={editingId}
+              editTitle={editTitle}
+              onEditTitle={setEditTitle}
+              onStartEdit={(item) => {
+                setEditingId(item.id);
+                setEditTitle(item.title);
+              }}
+              onCancelEdit={() => setEditingId(null)}
+              onSaveTitle={async (item) => {
+                await patchItem(item.id, { title: editTitle });
+                setEditingId(null);
+              }}
+              onToggle={(item) => patchItem(item.id, { done: !item.done })}
+              onReassign={(item) => patchItem(item.id, { owner: item.owner === "a" ? "b" : "a" })}
+              onDelete={(item) => removeItem(item.id)}
+            />
+          </section>
+
+          {board.items.length === 0 ? (
+            <p className="empty">Nothing on this week yet. Add the first thing one of you is holding.</p>
+          ) : null}
+
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+            }}
+          >
+            <label className="sr-only" htmlFor="new-item">
+              What is on this week
+            </label>
+            <input
+              id="new-item"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="What is on this week?"
+              maxLength={120}
+              autoComplete="off"
+            />
+            <p className="composer-hint">Who is holding this?</p>
+            <div className="owner-picks">
+              <button
+                className="pick pick-a"
+                type="button"
+                disabled={saving || !title.trim()}
+                onClick={() => addItem("a")}
+              >
+                {board.household.personAName}
+              </button>
+              <button
+                className="pick pick-b"
+                type="button"
+                disabled={saving || !title.trim()}
+                onClick={() => addItem("b")}
+              >
+                {board.household.personBName}
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+    </main>
+  );
+}
+
+function OwnerColumn({
+  owner,
+  name,
+  items,
+  otherName,
+  editingId,
+  editTitle,
+  onEditTitle,
+  onStartEdit,
+  onCancelEdit,
+  onSaveTitle,
+  onToggle,
+  onReassign,
+  onDelete,
+}: {
+  owner: OwnerId;
+  name: string;
+  items: WeekItem[];
+  otherName: string;
+  editingId: string | null;
+  editTitle: string;
+  onEditTitle: (value: string) => void;
+  onStartEdit: (item: WeekItem) => void;
+  onCancelEdit: () => void;
+  onSaveTitle: (item: WeekItem) => Promise<void>;
+  onToggle: (item: WeekItem) => void;
+  onReassign: (item: WeekItem) => void;
+  onDelete: (item: WeekItem) => void;
+}) {
+  const openCount = items.filter((item) => !item.done).length;
+  return (
+    <section className={`column column-${owner}`}>
+      <header>
+        <h2>{name}</h2>
+        <p>{openCount === 1 ? "1 open" : `${openCount} open`}</p>
+      </header>
+      {items.length === 0 ? <p className="column-empty">Nothing held right now</p> : null}
+      <ul>
+        {items.map((item) => (
+          <li key={item.id} className={item.done ? "done" : undefined}>
+            <button
+              className="check"
+              type="button"
+              aria-pressed={item.done}
+              aria-label={item.done ? `Mark ${item.title} not done` : `Mark ${item.title} done`}
+              onClick={() => onToggle(item)}
+            >
+              {item.done ? "✓" : ""}
+            </button>
+            {editingId === item.id ? (
+              <form
+                className="edit-title"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void onSaveTitle(item);
+                }}
+              >
+                <input
+                  value={editTitle}
+                  onChange={(event) => onEditTitle(event.target.value)}
+                  maxLength={120}
+                  autoFocus
+                />
+                <button type="submit">Save</button>
+                <button type="button" onClick={onCancelEdit}>
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <button className="item-title" type="button" onClick={() => onStartEdit(item)}>
+                {item.title}
+              </button>
+            )}
+            <div className="item-actions">
+              <button className="chip" type="button" onClick={() => onReassign(item)}>
+                Pass to {otherName}
+              </button>
+              <button className="chip quiet" type="button" onClick={() => onDelete(item)}>
+                Remove
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
