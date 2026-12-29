@@ -273,6 +273,21 @@ select:focus {
   width: 100%;
 }
 
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.google-signin {
+  width: 100%;
+}
+
+.sign-out {
+  margin-top: 0;
+}
+
 .pick:disabled,
 .primary:disabled,
 .chip:disabled {

@@ -1,31 +1,33 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
-  UNLOCK_COOKIE,
-  isPassphraseConfigured,
-  isValidUnlockCookie,
-} from "@/lib/auth";
+  GOOGLE_SESSION_COOKIE,
+  isGoogleAuthConfigured,
+  readGoogleSessionEmail,
+} from "@/lib/google-auth";
+
+const GOOGLE_PUBLIC_PATHS = new Set([
+  "/sign-in",
+  "/api/auth/google",
+  "/api/auth/google/callback",
+  "/api/auth/logout",
+]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname === "/api/unlock") {
-    return NextResponse.next();
-  }
-
-  const configured = isPassphraseConfigured();
-  const unlocked =
-    configured && (await isValidUnlockCookie(request.cookies.get(UNLOCK_COOKIE)?.value));
-
-  if (!configured) {
+  if (!isGoogleAuthConfigured()) {
+    if (pathname === "/sign-in") {
+      return NextResponse.next();
+    }
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
-        { error: "This board is locked until the household passphrase is configured." },
+        { error: "This board is locked until Google sign-in is configured." },
         { status: 503, headers: { "cache-control": "private, no-store" } },
       );
     }
     return new NextResponse(
-      "This household board stays closed until HOUSEHOLD_UNLOCK_KEY is set.",
+      "This household board stays closed until Google sign-in is configured.",
       {
         status: 503,
         headers: {
@@ -36,11 +38,25 @@ export async function middleware(request: NextRequest) {
     );
   }
 
-  if (pathname.startsWith("/api/") && !unlocked) {
-    return NextResponse.json(
-      { error: "Unlock this household board first." },
-      { status: 401, headers: { "cache-control": "private, no-store" } },
-    );
+  if (GOOGLE_PUBLIC_PATHS.has(pathname)) {
+    return NextResponse.next();
+  }
+
+  const googleEmail = await readGoogleSessionEmail(
+    request.cookies.get(GOOGLE_SESSION_COOKIE)?.value,
+  );
+
+  if (!googleEmail) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Sign in with Google first." },
+        { status: 401, headers: { "cache-control": "private, no-store" } },
+      );
+    }
+    const signIn = request.nextUrl.clone();
+    signIn.pathname = "/sign-in";
+    signIn.search = "";
+    return NextResponse.redirect(signIn);
   }
 
   return NextResponse.next();
