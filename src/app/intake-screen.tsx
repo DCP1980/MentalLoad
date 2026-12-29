@@ -125,6 +125,11 @@ export function IntakeScreen() {
           <Link className="names-link" href="/">
             This week
           </Link>
+          <form className="sign-out" action="/api/auth/logout" method="post">
+            <button className="text-button" type="submit">
+              Sign out
+            </button>
+          </form>
         </div>
       </header>
 

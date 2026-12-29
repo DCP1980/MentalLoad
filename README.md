@@ -10,21 +10,34 @@ Household mail is read from the dedicated household Gmail and turned into propos
 
 This version does not include standing responsibilities, handovers, calendar look-ahead, a weekly planning prompt, or wellbeing features.
 
-## Household unlock key
+## Google sign-in
 
-Every page and API route stays closed until a shared household phrase is set. Both adults use the same phrase. A successful unlock stays on that phone. There are no separate logins.
+Every page and API route stays closed until an allowed Google account signs in. Only the Google accounts listed in `ALLOWED_GOOGLE_EMAILS` can get in. Anyone else who signs in with Google is refused and sees no household data. After a successful sign-in, that account reaches the board directly.
 
-The published app reads `HOUSEHOLD_UNLOCK_KEY`. Do not commit the real value.
+A successful Google sign-in stays on that phone, so the same phone is not asked every time. Sign-in uses the identity scopes `openid email profile` only. It does not request Gmail access.
 
-For local development, `HOUSEHOLD_PASSPHRASE` still works as a fallback if `HOUSEHOLD_UNLOCK_KEY` is unset:
+Set these environment variables. Do not commit the real values, and do not put the allowed email addresses in source:
 
 ```bash
-export HOUSEHOLD_UNLOCK_KEY='choose-a-shared-phrase'
+export GOOGLE_CLIENT_ID='your-google-oauth-web-client-id'
+export GOOGLE_CLIENT_SECRET='your-google-oauth-web-client-secret'
+export AUTH_SECRET='choose-a-long-random-session-secret'
+export ALLOWED_GOOGLE_EMAILS='first-allowed-google-account,second-allowed-google-account'
 ```
 
-You can also put the same variable in `.env.local`, which is gitignored.
+`ALLOWED_GOOGLE_EMAILS` is a comma-separated list. Matching ignores surrounding spaces and letter case.
 
-If neither `HOUSEHOLD_UNLOCK_KEY` nor `HOUSEHOLD_PASSPHRASE` is set, the board fails closed: pages do not show household data, and API routes refuse reads and changes.
+Optional: `GOOGLE_REDIRECT_URI` if the callback URL cannot be derived from the request. It must match an authorized redirect URI on the Google OAuth web client, for example `https://your-app-host/api/auth/google/callback`. Local development can use `http://localhost:3000/api/auth/google/callback`.
+
+Use a Google OAuth **web** client for sign-in. The household Gmail variables below stay separate and remain read-only.
+
+If `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_SECRET`, or `ALLOWED_GOOGLE_EMAILS` is unset, the board fails closed: pages do not show household data, and API routes refuse reads and changes.
+
+You can put the same variables in `.env.local`, which is gitignored.
+
+### Published app visibility
+
+The live app is currently private on Grok Build, so Grok Build still asks each visitor to sign in with Cursor/Grok Bot before this app loads. That Cursor/Grok Bot sign-in goes away only if the published app is later made public. This change does not republish the app and does not change its visibility.
 
 ## Household Gmail
 
@@ -48,7 +61,10 @@ Create the refresh token for the household Gmail account, with offline access an
 
 ```bash
 npm install
-export HOUSEHOLD_UNLOCK_KEY='choose-a-shared-phrase'
+export GOOGLE_CLIENT_ID='your-google-oauth-web-client-id'
+export GOOGLE_CLIENT_SECRET='your-google-oauth-web-client-secret'
+export AUTH_SECRET='choose-a-long-random-session-secret'
+export ALLOWED_GOOGLE_EMAILS='first-allowed-google-account,second-allowed-google-account'
 env -u DATABASE_URL npm run dev
 ```
 

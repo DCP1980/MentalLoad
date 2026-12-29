@@ -1,29 +1,34 @@
 import { cookies } from "next/headers";
 import {
-  UNLOCK_COOKIE,
-  isPassphraseConfigured,
-  isValidUnlockCookie,
-} from "./auth";
+  GOOGLE_SESSION_COOKIE,
+  isGoogleAuthConfigured,
+  readGoogleSessionEmail,
+} from "./google-auth";
 import { json } from "./http";
 
-export type AccessState = "unconfigured" | "locked" | "open";
+export type AccessState = "auth_unconfigured" | "signed_out" | "open";
+
+export async function getGoogleSessionEmail(): Promise<string | null> {
+  if (!isGoogleAuthConfigured()) return null;
+  const cookie = (await cookies()).get(GOOGLE_SESSION_COOKIE)?.value;
+  return readGoogleSessionEmail(cookie);
+}
 
 export async function getAccessState(): Promise<AccessState> {
-  if (!isPassphraseConfigured()) return "unconfigured";
-  const cookie = (await cookies()).get(UNLOCK_COOKIE)?.value;
-  return (await isValidUnlockCookie(cookie)) ? "open" : "locked";
+  if (!isGoogleAuthConfigured()) return "auth_unconfigured";
+  if (!(await getGoogleSessionEmail())) return "signed_out";
+  return "open";
 }
 
 export async function requireApiAccess(): Promise<Response | null> {
-  const state = await getAccessState();
-  if (state === "unconfigured") {
+  if (!isGoogleAuthConfigured()) {
     return json(
-      { error: "This board is locked until the household passphrase is configured." },
+      { error: "This board is locked until Google sign-in is configured." },
       503,
     );
   }
-  if (state === "locked") {
-    return json({ error: "Unlock this household board first." }, 401);
+  if (!(await getGoogleSessionEmail())) {
+    return json({ error: "Sign in with Google first." }, 401);
   }
   return null;
 }

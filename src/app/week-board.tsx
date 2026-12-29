@@ -229,23 +229,30 @@ export function WeekBoardScreen() {
         <p className="eyebrow">This week</p>
         <h1>Who is holding what?</h1>
         <p className="week-label">{board.weekLabel}</p>
-        {namesReady && !editingNames ? (
-          <div className="header-meta">
-            <button className="names-link" type="button" onClick={() => setEditingNames(true)}>
-              {board.household.personAName} and {board.household.personBName}
+        <div className="header-meta">
+          {namesReady && !editingNames ? (
+            <>
+              <button className="names-link" type="button" onClick={() => setEditingNames(true)}>
+                {board.household.personAName} and {board.household.personBName}
+              </button>
+              <Link
+                className={board.pendingMailCount === 0 ? "mail-link quiet" : "mail-link"}
+                href="/intake"
+              >
+                {board.pendingMailCount === 0
+                  ? "Household mail"
+                  : board.pendingMailCount === 1
+                    ? "1 mail proposal waiting"
+                    : `${board.pendingMailCount} mail proposals waiting`}
+              </Link>
+            </>
+          ) : null}
+          <form className="sign-out" action="/api/auth/logout" method="post">
+            <button className="text-button" type="submit">
+              Sign out
             </button>
-            <Link
-              className={board.pendingMailCount === 0 ? "mail-link quiet" : "mail-link"}
-              href="/intake"
-            >
-              {board.pendingMailCount === 0
-                ? "Household mail"
-                : board.pendingMailCount === 1
-                  ? "1 mail proposal waiting"
-                  : `${board.pendingMailCount} mail proposals waiting`}
-            </Link>
-          </div>
-        ) : null}
+          </form>
+        </div>
       </header>
 
       {error ? <p className="banner">{error}</p> : null}
