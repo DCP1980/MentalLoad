@@ -25,7 +25,7 @@ export async function middleware(request: NextRequest) {
       );
     }
     return new NextResponse(
-      "This household board stays closed until HOUSEHOLD_PASSPHRASE is set.",
+      "This household board stays closed until HOUSEHOLD_UNLOCK_KEY is set.",
       {
         status: 503,
         headers: {

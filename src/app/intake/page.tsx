@@ -13,7 +13,7 @@ export default async function IntakePage() {
           <p className="eyebrow">Household mail</p>
           <h1>Board locked</h1>
           <p className="week-label">
-            This household board stays closed until HOUSEHOLD_PASSPHRASE is set.
+            This household board stays closed until HOUSEHOLD_UNLOCK_KEY is set.
           </p>
         </header>
       </main>
