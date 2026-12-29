@@ -4,6 +4,8 @@ export const UNLOCK_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 const TOKEN_MESSAGE = "mentalload-household-unlock";
 
 export function householdPassphrase(): string {
+  const unlockKey = process.env.HOUSEHOLD_UNLOCK_KEY?.trim() ?? "";
+  if (unlockKey) return unlockKey;
   return process.env.HOUSEHOLD_PASSPHRASE?.trim() ?? "";
 }
 

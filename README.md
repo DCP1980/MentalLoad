@@ -10,19 +10,21 @@ Household mail is read from the dedicated household Gmail and turned into propos
 
 This version does not include standing responsibilities, handovers, calendar look-ahead, a weekly planning prompt, or wellbeing features.
 
-## Household passphrase
+## Household unlock key
 
-Every page and API route stays closed until a shared household passphrase is set. Both adults use the same passphrase. A successful unlock stays on that phone. There are no separate logins.
+Every page and API route stays closed until a shared household phrase is set. Both adults use the same phrase. A successful unlock stays on that phone. There are no separate logins.
 
-Set `HOUSEHOLD_PASSPHRASE` in the environment. Do not commit the real value.
+The published app reads `HOUSEHOLD_UNLOCK_KEY`. Do not commit the real value.
+
+For local development, `HOUSEHOLD_PASSPHRASE` still works as a fallback if `HOUSEHOLD_UNLOCK_KEY` is unset:
 
 ```bash
-export HOUSEHOLD_PASSPHRASE='choose-a-shared-phrase'
+export HOUSEHOLD_UNLOCK_KEY='choose-a-shared-phrase'
 ```
 
-For local development you can also put the same variable in `.env.local`, which is gitignored.
+You can also put the same variable in `.env.local`, which is gitignored.
 
-If `HOUSEHOLD_PASSPHRASE` is unset, the board fails closed: pages do not show household data, and API routes refuse reads and changes.
+If neither `HOUSEHOLD_UNLOCK_KEY` nor `HOUSEHOLD_PASSPHRASE` is set, the board fails closed: pages do not show household data, and API routes refuse reads and changes.
 
 ## Household Gmail
 
@@ -46,7 +48,7 @@ Create the refresh token for the household Gmail account, with offline access an
 
 ```bash
 npm install
-export HOUSEHOLD_PASSPHRASE='choose-a-shared-phrase'
+export HOUSEHOLD_UNLOCK_KEY='choose-a-shared-phrase'
 env -u DATABASE_URL npm run dev
 ```
 
