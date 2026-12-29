@@ -274,6 +274,19 @@ input {
   font-size: 0.88rem;
 }
 
+.item-flag {
+  color: var(--a);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.item-date.overdue {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .date-field {
   display: grid;
   gap: 0.35rem;

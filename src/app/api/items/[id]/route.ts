@@ -1,4 +1,13 @@
-import { cleanTitle, deleteItem, parseId, parseOptionalDate, parseOwner, updateItem } from "@/lib/board";
+import { requireApiAccess } from "@/lib/access";
+import {
+  cleanTitle,
+  deleteItem,
+  getItem,
+  parseId,
+  parseOptionalDate,
+  parseOwner,
+  updateItem,
+} from "@/lib/board";
 import { badRequest, json, readJson } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -6,10 +15,18 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const denied = await requireApiAccess();
+  if (denied) return denied;
+
   const { id: rawId } = await context.params;
   const id = parseId(rawId);
   if (!id) {
     return badRequest("That item could not be found.");
+  }
+
+  const existing = await getItem(id);
+  if (!existing) {
+    return json({ error: "That item could not be found." }, 404);
   }
 
   const body = await readJson(request);
@@ -36,7 +53,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     patch.done = record.done;
   }
   if ("date" in record) {
-    const date = parseOptionalDate(record.date);
+    const date = parseOptionalDate(record.date, { allowDate: existing.date });
     if (date === undefined) {
       return badRequest("Use a date from this week, or leave the date blank.");
     }
@@ -59,6 +76,9 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
+  const denied = await requireApiAccess();
+  if (denied) return denied;
+
   const { id: rawId } = await context.params;
   const id = parseId(rawId);
   if (!id) {

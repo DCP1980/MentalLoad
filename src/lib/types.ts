@@ -11,6 +11,8 @@ export type WeekItem = {
   owner: OwnerId;
   done: boolean;
   date: string | null;
+  carriedOver: boolean;
+  overdue: boolean;
 };
 
 export type WeekBoard = {
