@@ -607,6 +607,39 @@ a.primary {
   line-height: 1.45;
 }
 
+.quote-pdf-list {
+  list-style: none;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.quote-pdf-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+
+.quote-pdf-list span {
+  font-weight: 650;
+}
+
+.pdf-shell {
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+}
+
+.pdf-filename {
+  margin-bottom: 0.7rem;
+}
+
+.pdf-frame {
+  width: 100%;
+  min-height: 70svh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
 .edit-proposal {
   display: grid;
   gap: 0.75rem;

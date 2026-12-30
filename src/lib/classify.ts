@@ -1,5 +1,10 @@
 import type { MailCategory } from "./types";
 
+export type IncomingPdfFile = {
+  filename: string;
+  bytes: Uint8Array;
+};
+
 export type IncomingMail = {
   gmailMessageId: string;
   gmailThreadId?: string | null;
@@ -8,6 +13,8 @@ export type IncomingMail = {
   receivedAt?: string | null;
   bodyText: string;
   attachmentTexts?: string[];
+  // undefined means this mail was not checked for PDF files yet.
+  pdfFiles?: IncomingPdfFile[];
 };
 
 const SCHOOL_HINTS = [

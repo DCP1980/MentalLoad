@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import type { IntakeProposal, IntakeState, MailCategory, OwnerId } from "@/lib/types";
+import type { IntakeProposal, IntakeState, MailCategory, OwnerId, QuoteJob } from "@/lib/types";
 import { MAIL_CATEGORIES } from "@/lib/types";
 import { formatItemDate } from "@/lib/week";
 
@@ -159,6 +159,11 @@ export function IntakeScreen() {
               key={proposal.id}
               proposal={proposal}
               household={intake.household}
+              quoteJob={
+                proposal.quoteJobId
+                  ? intake.quoteJobs.find((job) => job.id === proposal.quoteJobId) ?? null
+                  : null
+              }
               editing={editingId === proposal.id}
               onEdit={() => setEditingId(proposal.id)}
               onCancel={() => setEditingId(null)}
@@ -185,6 +190,7 @@ export function IntakeScreen() {
           intake.quoteJobs.map((job) => (
             <article key={job.id} className="note-card">
               <h3>{job.title}</h3>
+              <QuotePdfLinks job={job} />
               <pre>{job.comparisonNote}</pre>
             </article>
           ))
@@ -194,9 +200,34 @@ export function IntakeScreen() {
   );
 }
 
+function QuotePdfLinks({ job }: { job: QuoteJob }) {
+  if (job.quotes.length === 0) return null;
+  return (
+    <ul className="quote-pdf-list">
+      {job.quotes.map((quote) => (
+        <li key={quote.id}>
+          <span>{quote.vendor}</span>
+          {quote.pdfs.length > 0 ? (
+            quote.pdfs.map((pdf) => (
+              <Link key={pdf.id} className="message-link" href={`/intake/pdfs/${pdf.id}`}>
+                Open {pdf.filename}
+              </Link>
+            ))
+          ) : (
+            <Link className="message-link" href={`/intake/quotes/${quote.id}/pdf`}>
+              Open quote PDF
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ProposalCard({
   proposal,
   household,
+  quoteJob,
   editing,
   onEdit,
   onCancel,
@@ -206,6 +237,7 @@ function ProposalCard({
 }: {
   proposal: IntakeProposal;
   household: IntakeState["household"];
+  quoteJob: QuoteJob | null;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -289,6 +321,7 @@ function ProposalCard({
               Open the message
             </a>
           </p>
+          {quoteJob ? <QuotePdfLinks job={quoteJob} /> : null}
           {proposal.quoteNote ? <pre className="quote-note">{proposal.quoteNote}</pre> : null}
           <div className="item-actions">
             <button className="chip" type="button" onClick={() => void onConfirm(proposal.proposedOwner)}>

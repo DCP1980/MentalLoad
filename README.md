@@ -8,6 +8,8 @@ Unfinished items from earlier weeks stay on the current board, keep their owner,
 
 Household mail is read from the dedicated household Gmail and turned into proposals. A person confirms, edits, or dismisses a proposal before it becomes held work. The inbox is not a third place either person has to watch.
 
+When a quote arrives with a PDF, the app keeps that PDF with the quote. Either person can open it from the quote proposal or the quote log on a phone, without going back to Gmail. Quotes stay notes for manual action.
+
 This version does not include standing responsibilities, handovers, calendar look-ahead, a weekly planning prompt, or wellbeing features.
 
 ## Google sign-in
@@ -54,6 +56,8 @@ export GMAIL_REFRESH_TOKEN='refresh-token-for-the-household-gmail'
 Optional: `SCHOOL_SENDERS` as a comma-separated list of school or club sender fragments.
 
 If those Gmail variables are unset, the mail screen shows a clear not-connected state and refuses to invent a live connection. Checking mail then fails closed.
+
+Quote PDFs are stored in the app database with the quote. Only a signed-in allowed Google account can open a stored PDF. Checking household mail also looks again at quotes that were logged before the PDF was kept, and stores the PDF if the original Gmail message and attachment can still be read. Opening a quote PDF does the same lookup if the file is not stored yet. Mail already stored is not ingested a second time.
 
 Create the refresh token for the household Gmail account, with offline access and the read-only Gmail scope only.
 

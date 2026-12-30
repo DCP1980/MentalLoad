@@ -10,6 +10,7 @@ import {
   type IncomingMail,
 } from "./classify";
 import { gmailConnection, readNewHouseholdMail } from "./gmail";
+import { backfillMissingQuotePdfs, listQuotePdfs, storeQuotePdfs } from "./quote-pdfs";
 import { buildComparisonNote, parseQuote, type ParsedQuote } from "./quotes";
 import { getHousehold } from "./board";
 import type {
@@ -244,11 +245,12 @@ export async function ingestMail(mail: IncomingMail): Promise<{ created: boolean
     const parsed = parseQuote(mail);
     quoteJobId = await upsertQuoteJob(parsed);
     relevantDate = parsed.validUntil ?? parsed.quotedOn ?? relevantDate;
-    await sql(
+    const insertedQuote = await sql<{ id: string | number | bigint }>(
       `insert into quotes (
          quote_job_id, mail_message_id, vendor, quote_number, quoted_on, valid_until,
          total_cents, gst_inclusive, timing, options_json, gaps
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+       returning id`,
       [
         quoteJobId,
         mailId,
@@ -263,6 +265,9 @@ export async function ingestMail(mail: IncomingMail): Promise<{ created: boolean
         parsed.gaps.join(" "),
       ],
     );
+    if (mail.pdfFiles) {
+      await storeQuotePdfs(String(insertedQuote[0].id), mail.pdfFiles);
+    }
     const pendingId = await pendingProposalForJob(quoteJobId);
     if (pendingId) {
       skipProposal = true;
@@ -341,6 +346,7 @@ export async function syncHouseholdMail(): Promise<{
     const stored = await storedMessageIds();
     const messages = await readNewHouseholdMail(stored);
     const result = await ingestMany(messages);
+    await backfillMissingQuotePdfs();
     await writeSyncState(null);
     return { connected: true, created: result.created, skipped: result.skipped, error: null };
   } catch (error) {
@@ -358,6 +364,11 @@ export async function pendingMailCount(): Promise<number> {
 }
 
 export async function getIntakeState(): Promise<IntakeState> {
+  try {
+    await backfillMissingQuotePdfs();
+  } catch {
+    // The quote log still loads if a stored PDF cannot be fetched yet.
+  }
   const connection = gmailConnection();
   const household = await getHousehold();
   const sync = await sql<SyncRow>("select last_synced_at, last_error from intake_sync where id = 1");
@@ -381,6 +392,7 @@ export async function getIntakeState(): Promise<IntakeState> {
      join intake_proposals p on p.mail_message_id = m.id
      order by q.created_at asc, q.id asc`,
   );
+  const pdfsByQuote = await listQuotePdfs();
 
   const quoteJobs: QuoteJob[] = jobs.map((job) => ({
     id: String(job.id),
@@ -401,6 +413,7 @@ export async function getIntakeState(): Promise<IntakeState> {
           options: parseOptions(quote.options_json),
           gaps: quote.gaps,
           gmailLink: quote.gmail_link,
+          pdfs: pdfsByQuote.get(String(quote.id)) ?? [],
         }),
       ),
   }));
