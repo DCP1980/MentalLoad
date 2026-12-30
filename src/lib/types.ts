@@ -58,6 +58,11 @@ export type IntakeProposal = {
   quoteNote: string | null;
 };
 
+export type QuotePdf = {
+  id: string;
+  filename: string;
+};
+
 export type QuoteRecord = {
   id: string;
   vendor: string;
@@ -70,6 +75,7 @@ export type QuoteRecord = {
   options: QuoteOption[];
   gaps: string;
   gmailLink: string;
+  pdfs: QuotePdf[];
 };
 
 export type QuoteJob = {

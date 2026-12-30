@@ -2,6 +2,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sql } from "./db";
 import { ingestMail, ingestMany, pendingMailCount, confirmProposal, getIntakeState } from "./intake";
 import type { IncomingMail } from "./classify";
+import { getStoredQuotePdf } from "./quote-pdfs";
+
+const MINIMAL_QUOTE_PDF = new TextEncoder().encode(`%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+trailer
+<< /Root 1 0 R >>
+%%EOF
+`);
 
 const quote: IncomingMail = {
   gmailMessageId: "gmail-quote-1",
@@ -20,6 +30,7 @@ const quote: IncomingMail = {
 };
 
 async function resetDb() {
+  await sql("delete from quote_pdfs");
   await sql("delete from intake_proposals");
   await sql("delete from quotes");
   await sql("delete from quote_jobs");
@@ -88,5 +99,21 @@ describe("intake", () => {
     const first = await ingestMany([quote, quote]);
     expect(first.created).toBe(1);
     expect(first.skipped).toBe(1);
+  });
+
+  it("keeps a quote PDF with the logged quote", async () => {
+    await ingestMail({
+      ...quote,
+      pdfFiles: [{ filename: "north-trees-quote.pdf", bytes: MINIMAL_QUOTE_PDF }],
+    });
+    const state = await getIntakeState();
+    expect(state.quoteJobs[0].quotes[0].pdfs).toEqual([
+      { id: expect.any(String), filename: "north-trees-quote.pdf" },
+    ]);
+    const stored = await getStoredQuotePdf(state.quoteJobs[0].quotes[0].pdfs[0].id);
+    expect(stored?.filename).toBe("north-trees-quote.pdf");
+    expect(new TextDecoder().decode(stored?.bytes.subarray(0, 5))).toBe("%PDF-");
+    const json = JSON.stringify(state);
+    expect(json).not.toMatch(/%PDF-/);
   });
 });

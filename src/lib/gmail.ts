@@ -1,5 +1,5 @@
 import { extractText } from "unpdf";
-import type { IncomingMail } from "./classify";
+import type { IncomingMail, IncomingPdfFile } from "./classify";
 import {
   decodeBase64Url,
   extractPlainBody,
@@ -7,6 +7,7 @@ import {
   pdfAttachments,
   type GmailPart,
 } from "./mail-text";
+import { isPdfBytes, MAX_QUOTE_PDF_BYTES, safePdfFilename } from "./pdf-file";
 
 const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -19,6 +20,10 @@ const cache = globalThis as unknown as { gmailToken?: TokenCache };
 export type GmailConnection =
   | { connected: true }
   | { connected: false; reason: string };
+
+export type QuotePdfRead =
+  | { found: false }
+  | { found: true; files: IncomingPdfFile[] };
 
 function env(name: string): string {
   return process.env[name]?.trim() ?? "";
@@ -73,25 +78,79 @@ async function accessToken(): Promise<string> {
   return json.access_token;
 }
 
-async function gmailGet<T>(path: string): Promise<T> {
+async function gmailRequest(path: string): Promise<Response> {
   const token = await accessToken();
-  const response = await fetch(`${GMAIL_API}${path}`, {
+  return fetch(`${GMAIL_API}${path}`, {
     headers: { authorization: `Bearer ${token}` },
   });
+}
+
+async function gmailGet<T>(path: string): Promise<T> {
+  const response = await gmailRequest(path);
   if (!response.ok) {
     throw new Error("Household Gmail could not be read.");
   }
   return (await response.json()) as T;
 }
 
-async function pdfText(messageId: string, attachmentId: string): Promise<string> {
-  const attachment = await gmailGet<{ data?: string }>(
+async function downloadPdfBytes(messageId: string, attachmentId: string): Promise<Uint8Array | null> {
+  const attachment = await gmailGet<{ data?: string; size?: number }>(
     `/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
   );
-  if (!attachment.data) return "";
-  const bytes = decodeBase64Url(attachment.data);
-  const extracted = await extractText(new Uint8Array(bytes), { mergePages: true });
+  if (!attachment.data) return null;
+  const bytes = new Uint8Array(decodeBase64Url(attachment.data));
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_QUOTE_PDF_BYTES) return null;
+  if (!isPdfBytes(bytes)) return null;
+  return bytes;
+}
+
+async function pdfTextFromBytes(bytes: Uint8Array): Promise<string> {
+  // unpdf can detach the input buffer, so extract from a copy and keep the original bytes.
+  const extracted = await extractText(bytes.slice(), { mergePages: true });
   return extracted.text ?? "";
+}
+
+async function readPdfParts(
+  messageId: string,
+  payload: GmailPart | undefined,
+): Promise<{ files: IncomingPdfFile[]; texts: string[] }> {
+  const files: IncomingPdfFile[] = [];
+  const texts: string[] = [];
+  for (const part of pdfAttachments(payload)) {
+    if (!part.body?.attachmentId) continue;
+    const filename = safePdfFilename(part.filename);
+    try {
+      const bytes = await downloadPdfBytes(messageId, part.body.attachmentId);
+      if (!bytes) {
+        texts.push(
+          part.filename
+            ? `Attachment ${part.filename} could not be read.`
+            : "A PDF attachment could not be read.",
+        );
+        continue;
+      }
+      files.push({ filename, bytes });
+      try {
+        const text = await pdfTextFromBytes(bytes);
+        if (text.trim()) {
+          texts.push([part.filename ? `Attachment: ${part.filename}` : "Attachment", text].join("\n"));
+        }
+      } catch {
+        texts.push(
+          part.filename
+            ? `Attachment ${part.filename} could not be read.`
+            : "A PDF attachment could not be read.",
+        );
+      }
+    } catch {
+      texts.push(
+        part.filename
+          ? `Attachment ${part.filename} could not be read.`
+          : "A PDF attachment could not be read.",
+      );
+    }
+  }
+  return { files, texts };
 }
 
 type GmailListResponse = {
@@ -105,6 +164,25 @@ type GmailMessageResponse = {
   internalDate?: string;
   payload?: GmailPart;
 };
+
+export async function readQuotePdfFiles(gmailMessageId: string): Promise<QuotePdfRead> {
+  const connection = gmailConnection();
+  if (!connection.connected) {
+    throw new Error(connection.reason);
+  }
+  const response = await gmailRequest(
+    `/messages/${encodeURIComponent(gmailMessageId)}?format=full`,
+  );
+  if (response.status === 404) {
+    return { found: false };
+  }
+  if (!response.ok) {
+    throw new Error("Household Gmail could not be read.");
+  }
+  const message = (await response.json()) as GmailMessageResponse;
+  const { files } = await readPdfParts(message.id ?? gmailMessageId, message.payload);
+  return { found: true, files };
+}
 
 export async function readNewHouseholdMail(alreadyStored: Set<string>): Promise<IncomingMail[]> {
   const connection = gmailConnection();
@@ -134,24 +212,7 @@ export async function readNewHouseholdMail(alreadyStored: Set<string>): Promise<
       `/messages/${encodeURIComponent(id)}?format=full`,
     );
     const headers = message.payload?.headers;
-    const attachmentTexts: string[] = [];
-    for (const part of pdfAttachments(message.payload)) {
-      if (!part.body?.attachmentId || !message.id) continue;
-      try {
-        const text = await pdfText(message.id, part.body.attachmentId);
-        if (text.trim()) {
-          attachmentTexts.push(
-            [part.filename ? `Attachment: ${part.filename}` : "Attachment", text].join("\n"),
-          );
-        }
-      } catch {
-        attachmentTexts.push(
-          part.filename
-            ? `Attachment ${part.filename} could not be read.`
-            : "A PDF attachment could not be read.",
-        );
-      }
-    }
+    const pdf = await readPdfParts(message.id ?? id, message.payload);
     const receivedAt = message.internalDate
       ? new Date(Number(message.internalDate)).toISOString()
       : null;
@@ -162,7 +223,8 @@ export async function readNewHouseholdMail(alreadyStored: Set<string>): Promise<
       from: headerValue(headers, "From"),
       receivedAt,
       bodyText: extractPlainBody(message.payload),
-      attachmentTexts,
+      attachmentTexts: pdf.texts,
+      pdfFiles: pdf.files,
     });
   }
   return mail;
