@@ -29,8 +29,10 @@ export function WeekBoardScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDate, setEditDate] = useState("");
+  const [composerOpen, setComposerOpen] = useState(false);
   const editingNamesRef = useRef(editingNames);
   const savingRef = useRef(saving);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   editingNamesRef.current = editingNames;
   savingRef.current = saving;
@@ -91,6 +93,41 @@ export function WeekBoardScreen() {
       window.removeEventListener("focus", onReturn);
     };
   }, []);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    function syncBrowserChrome() {
+      const visible = window.visualViewport;
+      if (!visible) return;
+      const inset = Math.max(0, window.innerHeight - visible.height - visible.offsetTop);
+      document.documentElement.style.setProperty("--browser-chrome-bottom", `${inset}px`);
+    }
+
+    syncBrowserChrome();
+    viewport.addEventListener("resize", syncBrowserChrome);
+    viewport.addEventListener("scroll", syncBrowserChrome);
+    window.addEventListener("resize", syncBrowserChrome);
+    return () => {
+      viewport.removeEventListener("resize", syncBrowserChrome);
+      viewport.removeEventListener("scroll", syncBrowserChrome);
+      window.removeEventListener("resize", syncBrowserChrome);
+      document.documentElement.style.removeProperty("--browser-chrome-bottom");
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!composerOpen) return;
+    titleInputRef.current?.focus();
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setComposerOpen(false);
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [composerOpen]);
 
   const namesReady = Boolean(board?.household.personBName);
   const grouped = useMemo(() => {
@@ -154,6 +191,7 @@ export function WeekBoardScreen() {
       );
       setTitle("");
       setDate("");
+      setComposerOpen(false);
     } finally {
       setSaving(false);
     }
@@ -224,7 +262,15 @@ export function WeekBoardScreen() {
   const showSetup = !namesReady || editingNames;
 
   return (
-    <main className={showSetup ? "shell shell-compact" : "shell"}>
+    <main
+      className={
+        showSetup
+          ? "shell shell-compact"
+          : composerOpen
+            ? "shell shell-composer-open"
+            : "shell"
+      }
+    >
       <header className="top">
         <p className="eyebrow">This week</p>
         <h1>Who is holding what?</h1>
@@ -396,16 +442,49 @@ export function WeekBoardScreen() {
             </p>
           ) : null}
 
+          <div className={composerOpen ? "add-bar add-bar-hidden" : "add-bar"}>
+            <button
+              className="primary add-toggle"
+              type="button"
+              aria-expanded={composerOpen}
+              aria-controls="week-composer"
+              onClick={() => setComposerOpen(true)}
+            >
+              Add something
+            </button>
+          </div>
+
+          {composerOpen ? (
+            <button
+              className="composer-backdrop"
+              type="button"
+              aria-label="Close add form"
+              onClick={() => setComposerOpen(false)}
+            />
+          ) : null}
+
           <form
-            className="composer"
+            id="week-composer"
+            className={composerOpen ? "composer composer-open" : "composer"}
             onSubmit={(event) => {
               event.preventDefault();
             }}
           >
+            <div className="composer-toolbar">
+              <p className="composer-title">Add to this week</p>
+              <button
+                className="text-button composer-cancel"
+                type="button"
+                onClick={() => setComposerOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
             <label className="sr-only" htmlFor="new-item">
               What is on this week
             </label>
             <input
+              ref={titleInputRef}
               id="new-item"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
